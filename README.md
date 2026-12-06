@@ -27,12 +27,12 @@ colab drivemount -s llm-t4
 ```text
 MyDrive/Colab-AI/
 ├── models/
-│   ├── llm/             ← 已下載的 LLM 實體目錄（如 unsloth--Qwen3-8B-unsloth-bnb-4bit/）
-│   ├── image/           ← 生圖 Checkpoint
-│   └── audio/           ← 語音模型
+│   ├── llm/             ← unsloth--Qwen3-8B-unsloth-bnb-4bit/
+│   ├── image/           ← stabilityai--stable-diffusion-xl-base-1.0/
+│   └── audio/           ← Qwen--Qwen3-TTS-12Hz-0.6B-CustomVoice/、openai--whisper-large-v3-turbo/
 ├── lora/                ← 微調產出的 LoRA 權重
 ├── datasets/            ← 訓練／測試資料集
-└── outputs/             ← 產圖、語音與匯出筆記本
+└── outputs/             ← 產圖（images/）、語音（audio/）與研究報告
 ```
 
 ### 3. 安裝必要套件（新開 session 執行一次即可）
@@ -101,7 +101,11 @@ colab usage
 | **像素角色** | 1986 紅白機 8-bit 騎士（硬核 `64×64` × 16 色網格） | `SDXL 1.0` + 網格量化 | `64×64` → `1024×1024`（Nearest） | [retro_8bit_hero_nes64.png](assets/samples/retro_8bit_hero_nes64.png) |
 | **像素場景** | 中古世紀城堡與哥德教堂（近／中／遠三層景深） | `SDXL 1.0` (`fp16`) | `1280×768` · `32 steps` · `25.9s` | [pixel_medieval_scene_raw.png](assets/samples/pixel_medieval_scene_raw.png) |
 | **像素場景** | 中古世紀城堡教堂（純 16-bit 超任 `256×154` × 32 色） | `SDXL 1.0` + 網格量化 | `256×154` → `1280×768`（Nearest） | [pixel_medieval_scene_16bit.png](assets/samples/pixel_medieval_scene_16bit.png) |
-| **語音合成 (TTS)** | 中英混合自然人聲（`Vivian` · 情緒語氣控制） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `14.88s` 音檔 · Drive 載入 `5.6s` | [qwen3_tts_demo.wav](assets/samples/qwen3_tts_demo.wav) · [tts_speak.py](tts_speak.py) |
+| **語音合成 (TTS)** | 中英混合自然人聲（`Vivian` · 溫暖親切） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `14.88s` 音檔 · Drive 載入 `5.6s` | [qwen3_tts_demo.wav](assets/samples/qwen3_tts_demo.wav) · [tts_speak.py](tts_speak.py) |
+| **語音合成 (TTS)** | 中文霸道總裁語氣（`Uncle_Fu` · 「這麼晚了還不睡覺啊，小貓咪。」） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `4.56s` 音檔 · 耗時 `10.6s` | [ceo_kitten.wav](assets/samples/ceo_kitten.wav) |
+| **語音合成 (TTS)** | 中文御姊風語氣（`Serena` · 「讓姊姊來。」） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `1.36s` 音檔 · 耗時 `3.2s` | [oneesan_let_me.wav](assets/samples/oneesan_let_me.wav) |
+| **語音合成 (TTS)** | 日文動漫女主角台詞（`Ono_Anna` · 熱血戲劇張力） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `8.00s` 音檔 · 耗時 `18.1s` | [anime_jp_heroine.wav](assets/samples/anime_jp_heroine.wav) |
+| **語音合成 (TTS)** | 韓劇經典挽留台詞（`Sohee` · 哀切微顫） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `8.24s` 音檔 · 耗時 `18.8s` | [kdrama_kr_classic.wav](assets/samples/kdrama_kr_classic.wav) |
 | **語音辨識 (STT)** | 中英混合語音轉逐字稿＋時間軸 | `openai/whisper-large-v3-turbo` | `14.88s` → `3.15s`（`4.7x` 即時） | [stt_transcribe.py](stt_transcribe.py) |
 
 ---
