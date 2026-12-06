@@ -23,6 +23,7 @@ plugins/colab-monitor/server/uv.lock
 # Jupyter & Colab outputs
 .ipynb_checkpoints/
 *_output.ipynb
+outputs/
 
 # OS / editor
 .DS_Store

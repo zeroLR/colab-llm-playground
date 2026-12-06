@@ -88,6 +88,47 @@ colab usage
 
 ---
 
+## 實測範例與作品總覽
+
+以下皆為在 Google Colab **Tesla T4** 上透過本專案腳本實測產出（並同步快取至 `MyDrive/Colab-AI/`）：
+
+| 類別 | 主題 / 範例 | 使用模型 | 規格與耗時 | 成品連結 |
+| :--- | :--- | :--- | :---: | :--- |
+| **LLM 推論** | 繁中白話解說 / Python `LRUCache` / 思考模式邏輯推理 | `Qwen/Qwen3-8B`（4-bit） | `~10 tok/s` · `5.67–6.97 GB VRAM` | [實驗報告](reports/2026-12-06_colab-cli-gpu-llm-setup-report.md) · [測試腳本](run_tests.py) |
+| **AI 生圖** | 雨夜台北夜市（35mm 電影感） | `SDXL 1.0` (`fp16`) | `1024×1024` · `30 steps` · `27.1s` | [taipei_night_market.png](assets/samples/taipei_night_market.png) |
+| **AI 生圖** | 凌晨三點胖橘貓工程師迷因圖 | `SDXL 1.0` (`fp16`) | `1024×1024` · `30 steps` · `25.6s` | [cat_meme_3am.png](assets/samples/cat_meme_3am.png) |
+| **像素角色** | 1986 紅白機 8-bit 復古像素騎士（原生版） | `SDXL 1.0` (`fp16`) | `1024×1024` · `30 steps` · `25.7s` | [retro_8bit_hero_raw.png](assets/samples/retro_8bit_hero_raw.png) |
+| **像素角色** | 1986 紅白機 8-bit 騎士（硬核 `64×64` × 16 色網格） | `SDXL 1.0` + 網格量化 | `64×64` → `1024×1024`（Nearest） | [retro_8bit_hero_nes64.png](assets/samples/retro_8bit_hero_nes64.png) |
+| **像素場景** | 中古世紀城堡與哥德教堂（近／中／遠三層景深） | `SDXL 1.0` (`fp16`) | `1280×768` · `32 steps` · `25.9s` | [pixel_medieval_scene_raw.png](assets/samples/pixel_medieval_scene_raw.png) |
+| **像素場景** | 中古世紀城堡教堂（純 16-bit 超任 `256×154` × 32 色） | `SDXL 1.0` + 網格量化 | `256×154` → `1280×768`（Nearest） | [pixel_medieval_scene_16bit.png](assets/samples/pixel_medieval_scene_16bit.png) |
+
+---
+
+## 開源生圖腳本（SDXL / FLUX）
+
+`load_image_model.py` 同樣支援 Google Drive 無 symlink 快取（存於 `MyDrive/Colab-AI/models/image/<org--repo>/`），會自動跳過重複的單檔／fp32 權重（SDXL 瘦身至約 7GB），並在 A100/L4/T4 上自動調整記憶體策略：
+
+```bash
+# 1. 安裝 Diffusers 套件
+colab install -s img-t4 diffusers transformers accelerate safetensors
+
+# 2. 載入並快取 SDXL 1.0（T4 僅佔 ~6.6GB VRAM；或省略 IMAGE_MODEL_ID 預設載入 FLUX.1-schnell）
+colab exec -s img-t4 --timeout 600 \
+  --env IMAGE_MODEL_ID=stabilityai/stable-diffusion-xl-base-1.0 \
+  -f load_image_model.py
+
+# 3. 生成圖片（自動同時備份至 MyDrive/Colab-AI/outputs/images/）
+colab exec -s img-t4 --timeout 120 \
+  --env OUT_NAME=demo.png --env WIDTH=1280 --env HEIGHT=768 --env STEPS=30 \
+  --env PROMPT="16-bit retro pixel art medieval castle at dusk" \
+  -f generate_image.py
+
+# 4. 下載回本機檢視
+colab download -s img-t4 /content/outputs/demo.png ./outputs/demo.png
+```
+
+---
+
 ## 實測 Benchmark：Google Drive 掛載快取 vs 無快取重載
 
 測試環境：Google Colab **Tesla T4（14.6 GB VRAM）** · PyTorch `2.14.1+cu130` · Qwen3-8B（4-bit）
