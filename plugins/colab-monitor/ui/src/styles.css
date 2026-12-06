@@ -181,10 +181,19 @@ button, select, input {
   border-radius: 8px;
   font-size: 12px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   border: 1px solid transparent;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .banner.success {
@@ -212,6 +221,7 @@ button, select, input {
 }
 
 .banner-close {
+  flex-shrink: 0;
   background: none;
   border: none;
   color: inherit;

@@ -74,6 +74,8 @@ function applySnapshot(data: unknown): void {
   confirmStopAll = false;
   if (s.action_message) {
     banner = { text: s.action_message, type: s.action_type || "info" };
+  } else if (banner && banner.type === "error") {
+    banner = null;
   }
   render();
 }
@@ -104,14 +106,14 @@ async function callTool(
   render();
   try {
     const res = await app.callServerTool({ name, arguments: args });
-    if (res && res.structuredContent) {
-      applySnapshot(res.structuredContent);
-    } else if (res && res.isError) {
+    if (res && res.isError) {
       const msg =
         Array.isArray(res.content) && res.content[0] && "text" in res.content[0]
           ? String(res.content[0].text)
           : "執行失敗";
       banner = { text: msg, type: "error" };
+    } else if (res && res.structuredContent) {
+      applySnapshot(res.structuredContent);
     }
   } catch (err) {
     banner = {
@@ -147,7 +149,7 @@ function render(): void {
   const bannerHtml = banner
     ? `
       <div class="banner ${esc(banner.type)}">
-        <span>${esc(banner.text)}</span>
+        <span class="banner-text">${esc(banner.text)}</span>
         <button class="banner-close" data-action="close-banner" title="關閉">×</button>
       </div>
     `
@@ -196,12 +198,18 @@ function render(): void {
         </div>
       </div>
     `
-    : `
-      <div class="card" style="text-align:center; padding:24px;">
-        <span class="spinner"></span>
-        <span style="margin-left:8px;">正在連線 Google Colab 取得即時狀態...</span>
-      </div>
-    `;
+    : banner?.type === "error" && !isBusy
+      ? `
+        <div class="card" style="text-align:center; padding:24px;">
+          <span>暫時無法取得 Colab 狀態，請點擊右上角「重新整理」重試。</span>
+        </div>
+      `
+      : `
+        <div class="card" style="text-align:center; padding:24px;">
+          <span class="spinner"></span>
+          <span style="margin-left:8px;">正在連線 Google Colab 取得即時狀態...</span>
+        </div>
+      `;
 
   const stopAllControls =
     activeCount > 0
@@ -435,7 +443,14 @@ app.ontoolinput = () => {
 };
 
 app.ontoolresult = (result) => {
-  if (result && result.structuredContent) {
+  if (result && result.isError) {
+    const msg =
+      Array.isArray(result.content) && result.content[0] && "text" in result.content[0]
+        ? String(result.content[0].text)
+        : "執行失敗";
+    banner = { text: msg, type: "error" };
+    render();
+  } else if (result && result.structuredContent) {
     applySnapshot(result.structuredContent);
   }
 };

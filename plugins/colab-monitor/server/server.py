@@ -414,6 +414,29 @@ def _format_summary(snapshot: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _format_connection_error(exc: Exception) -> str:
+    """Turn verbose network/DNS exceptions into concise user-friendly messages."""
+    raw = str(exc)
+    lower = raw.lower()
+    if (
+        "nameresolutionerror" in lower
+        or "nodename nor servname provided" in lower
+        or "temporary failure in name resolution" in lower
+        or "getaddrinfo failed" in lower
+    ):
+        return "無法解析 Google Colab 網域（DNS / 網路暫時中斷），網路恢復後將自動重新連線"
+    if "connecttimeout" in lower or "readtimeout" in lower or "timed out" in lower:
+        return "連線至 Google Colab 逾時，請稍後重試"
+    if (
+        "connectionerror" in lower
+        or "newconnectionerror" in lower
+        or "maxretryerror" in lower
+        or "remotedisconnected" in lower
+    ):
+        return "暫時無法連線至 Google Colab，請檢查網路狀態"
+    return f"無法連線至 Colab：{raw}"
+
+
 async def _run_locked(fn, *args, **kwargs) -> CallToolResult:
     def _wrapped():
         import builtins
@@ -439,23 +462,9 @@ async def _run_locked(fn, *args, **kwargs) -> CallToolResult:
             structured_content=snapshot,
         )
     except Exception as exc:
-        err = {
-            "balance": 0.0,
-            "usage_rate_hourly": 0.0,
-            "assignments_count": 0,
-            "estimated_hours_left": None,
-            "eligible_gpus": [],
-            "ineligible_gpus": [],
-            "eligible_tpus": [],
-            "sessions": [],
-            "usage_error": str(exc),
-            "action_message": f"無法連線至 Colab：{exc}",
-            "action_type": "error",
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
+        msg = _format_connection_error(exc)
         return CallToolResult(
-            content=[TextContent(type="text", text=f"Colab Monitor error: {exc}")],
-            structured_content=err,
+            content=[TextContent(type="text", text=msg)],
             is_error=True,
         )
 
