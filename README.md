@@ -101,6 +101,8 @@ colab usage
 | **像素角色** | 1986 紅白機 8-bit 騎士（硬核 `64×64` × 16 色網格） | `SDXL 1.0` + 網格量化 | `64×64` → `1024×1024`（Nearest） | [retro_8bit_hero_nes64.png](assets/samples/retro_8bit_hero_nes64.png) |
 | **像素場景** | 中古世紀城堡與哥德教堂（近／中／遠三層景深） | `SDXL 1.0` (`fp16`) | `1280×768` · `32 steps` · `25.9s` | [pixel_medieval_scene_raw.png](assets/samples/pixel_medieval_scene_raw.png) |
 | **像素場景** | 中古世紀城堡教堂（純 16-bit 超任 `256×154` × 32 色） | `SDXL 1.0` + 網格量化 | `256×154` → `1280×768`（Nearest） | [pixel_medieval_scene_16bit.png](assets/samples/pixel_medieval_scene_16bit.png) |
+| **語音合成 (TTS)** | 中英混合自然人聲（`Vivian` · 情緒語氣控制） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `14.88s` 音檔 · Drive 載入 `5.6s` | [qwen3_tts_demo.wav](assets/samples/qwen3_tts_demo.wav) · [tts_speak.py](tts_speak.py) |
+| **語音辨識 (STT)** | 中英混合語音轉逐字稿＋時間軸 | `openai/whisper-large-v3-turbo` | `14.88s` → `3.15s`（`4.7x` 即時） | [stt_transcribe.py](stt_transcribe.py) |
 
 ---
 
@@ -125,6 +127,34 @@ colab exec -s img-t4 --timeout 120 \
 
 # 4. 下載回本機檢視
 colab download -s img-t4 /content/outputs/demo.png ./outputs/demo.png
+```
+
+---
+
+## 開源語音腳本（Qwen3-TTS / Whisper Large-v3-Turbo）
+
+`tts_speak.py` 與 `stt_transcribe.py` 同樣支援 Google Drive 無 symlink 快取（存於 `MyDrive/Colab-AI/models/audio/`），重開機後載入 `Qwen3-TTS` 僅需約 `5.6 秒`：
+
+```bash
+# 1. 安裝語音套件（qwen-tts 需搭配 transformers==4.57.3）
+colab install -s img-t4 qwen-tts soundfile "transformers==4.57.3"
+colab restart-kernel -s img-t4
+
+# 2. 文字轉自然人聲（支援自然語言情緒指令，音檔自動備份至 Drive）
+colab exec -s img-t4 --timeout 180 \
+  --env TEXT="哈囉！這是由開源 Qwen3-TTS 合成的自然語音。" \
+  --env SPEAKER="Vivian" \
+  --env INSTRUCT="用溫暖親切、有活力的語氣說" \
+  --env OUT_NAME="qwen3_tts_demo.wav" \
+  -f tts_speak.py
+
+# 3. 語音轉逐字稿＋時間軸（預設接續上一支產出的音檔，或指定 AUDIO_PATH）
+colab exec -s img-t4 --timeout 600 \
+  --env AUDIO_PATH="/content/outputs/qwen3_tts_demo.wav" \
+  -f stt_transcribe.py
+
+# 4. 下載合成音檔回本機試聽
+colab download -s img-t4 /content/outputs/qwen3_tts_demo.wav ./outputs/qwen3_tts_demo.wav
 ```
 
 ---
