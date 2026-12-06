@@ -39,7 +39,7 @@ colab install -s llm-t4 transformers accelerate bitsandbytes
 ```
 
 ### 4. 載入開源模型到 GPU VRAM
-預設使用預量化 4-bit 版 `unsloth/Qwen3-8B-unsloth-bnb-4bit`（僅佔約 5.7GB Drive 空間與 VRAM，不需加 `LOAD_IN_4BIT=1`）：
+預設使用預量化 4-bit 版 `unsloth/Qwen3-8B-unsloth-bnb-4bit`（佔約 7.0GB Drive 空間、6.97GB VRAM，不需加 `LOAD_IN_4BIT=1`）：
 ```bash
 colab exec -s llm-t4 --timeout 600 -f load_model.py
 ```
@@ -73,7 +73,7 @@ colab exec -s llm-t4 \
   -f chat.py
 ```
 
-### 5. 用完務必關閉 Session（避免持續扣運算單位！）
+### 6. 用完務必關閉 Session（避免持續扣運算單位！）
 ```bash
 colab stop -s llm-t4
 ```
@@ -83,6 +83,20 @@ colab stop -s llm-t4
 colab sessions
 colab usage
 ```
+
+---
+
+## 實測 Benchmark：Google Drive 掛載快取 vs 無快取重載
+
+測試環境：Google Colab **Tesla T4（14.6 GB VRAM）** · PyTorch `2.14.1+cu130` · Qwen3-8B（4-bit）
+
+| 載入模式 | 使用模型 | 網路下載 | 載入耗時 | VRAM 佔用 | 相對加速 |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| 無 Drive 快取（每次重開機重下 + 現場 4-bit 量化） | `Qwen/Qwen3-8B` | ~16 GB（每次） | `269.4 s` | `5.67 GB` | `1.0x` |
+| 首次建立 Drive 快取（下載至暫存 + 同步至 Drive + 載入） | `unsloth/Qwen3-8B-unsloth-bnb-4bit` | ~7.0 GB（僅首次） | `200.5 s` | `6.97 GB` | `1.3x` |
+| **掛載 Drive 離線直讀（Cache HIT，`LOCAL_FILES_ONLY=1`）** | `MyDrive/Colab-AI/models/llm/...` | **0 B（免重載）** | **`33.1 s`** | `6.97 GB` | **`8.1x`** |
+
+> **設計說明**：Google Drive FUSE（DriveFS）不支援 POSIX symlink，直接將 `HF_HUB_CACHE` 指到 Drive 會導致 `tokenizer.json` 軟連結失效報錯。`load_model.py` 因此改採無 symlink 的實體檔案目錄（`MyDrive/Colab-AI/models/llm/<org--repo>/`），兼顧離線直讀穩定性與 Drive 空間管理。完整實驗紀錄見 [reports/2026-12-06_colab-cli-gpu-llm-setup-report.md](reports/2026-12-06_colab-cli-gpu-llm-setup-report.md)。
 
 ---
 
