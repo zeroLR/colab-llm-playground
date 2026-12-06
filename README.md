@@ -1,6 +1,8 @@
 # Colab CLI Open-Source LLM Playground
 
-透過官方 `google-colab-cli` 直接從終端機控制遠端 Google Colab GPU（支援 `T4`、`L4`、`A100`、`G4`）執行開源 LLM。
+![Colab GPU Monitor Plugin Preview](assets/colab-monitor-preview.jpg)
+
+透過官方 `google-colab-cli` 直接從終端機控制遠端 Google Colab GPU（支援 `T4`、`L4`、`A100`、`G4`）執行開源 LLM，並內附 Antigravity 原生 **Colab GPU Monitor** 監控與一鍵關機外掛。
 
 因為同一個 Colab session 內的 Jupyter kernel 狀態會持續保留，**模型只需載入一次到 VRAM**，後續提問直接執行 `chat.py` 即可快速回覆。
 
