@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "monitor": {
+      "command": "bash",
+      "args": ["${PLUGIN_ROOT}/bin/colab-monitor-server"]
+    }
+  }
+}

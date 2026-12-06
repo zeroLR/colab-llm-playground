@@ -1,0 +1,29 @@
+# Secrets & credentials
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*oauth*.json
+credentials*.json
+sessions.json
+
+# Python / virtualenv
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node & built UI bundles
+node_modules/
+plugins/colab-monitor/ui/dist/
+plugins/colab-monitor/ui/package-lock.json
+plugins/colab-monitor/server/uv.lock
+
+# Jupyter & Colab outputs
+.ipynb_checkpoints/
+*_output.ipynb
+
+# OS / editor
+.DS_Store
+Thumbs.db

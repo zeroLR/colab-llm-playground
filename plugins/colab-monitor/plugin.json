@@ -1,0 +1,12 @@
+{
+  "name": "colab-monitor",
+  "displayName": "Colab GPU Monitor",
+  "description": "Monitor Google Colab GPU/TPU sessions, compute unit balance, and hourly burn rate with one-click shutdown right inside Antigravity.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "開啟 Colab GPU 監控儀表板",
+    "檢查目前 Colab 運算單位餘額與運行中的機器",
+    "幫我關閉所有運行中的 Colab GPU"
+  ]
+}

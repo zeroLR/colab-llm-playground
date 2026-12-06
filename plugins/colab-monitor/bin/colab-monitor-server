@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+exec "${PLUGIN_DIR}/server/.venv/bin/python" "${PLUGIN_DIR}/server/server.py"

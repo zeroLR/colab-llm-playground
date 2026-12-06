@@ -1,0 +1,8 @@
+[project]
+name = "colab-monitor-mcp"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=1.25.0",
+    "google-colab-cli>=0.8.1",
+]
