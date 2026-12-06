@@ -8,6 +8,8 @@
 
 ## 快速上手
 
+> **在無頭雲端容器執行？** 若使用 **Antigravity Remote Cloud Environment**（無瀏覽器／無 OS Keyring），需改用個人 ADC 憑證搭配 `--auth=adc`，完整設定步驟與初始化腳本請見 [docs/antigravity-remote-cloud-colab-guide.md](docs/antigravity-remote-cloud-colab-guide.md)。
+
 ### 1. 開啟 GPU Session
 省配額（T4 15GB VRAM，搭配 4-bit 量化）：
 ```bash
@@ -174,6 +176,18 @@ colab download -s img-t4 /content/outputs/qwen3_tts_demo.wav ./outputs/qwen3_tts
 | **掛載 Drive 離線直讀（Cache HIT，`LOCAL_FILES_ONLY=1`）** | `MyDrive/Colab-AI/models/llm/...` | **0 B（免重載）** | **`33.1 s`** | `6.97 GB` | **`8.1x`** |
 
 > **設計說明**：Google Drive FUSE（DriveFS）不支援 POSIX symlink，直接將 `HF_HUB_CACHE` 指到 Drive 會導致 `tokenizer.json` 軟連結失效報錯。`load_model.py` 因此改採無 symlink 的實體檔案目錄（`MyDrive/Colab-AI/models/llm/<org--repo>/`），兼顧離線直讀穩定性與 Drive 空間管理。完整實驗紀錄見 [reports/2026-12-06_colab-cli-gpu-llm-setup-report.md](reports/2026-12-06_colab-cli-gpu-llm-setup-report.md)。
+
+---
+
+## Antigravity Remote Cloud Environment（無頭雲端容器）
+
+若希望在無頭 Linux 雲端容器（無 OS Keyring／無本機瀏覽器）直接驅動 Colab GPU，請改用**個人 Google 帳號簽發的 ADC 憑證**並全程加上全域旗標 `--auth=adc`：
+
+1. 本機使用 `gcloud auth application-default login` 簽發含 `colaboratory` 與 `userinfo.email` 等 4 個必要 scope 的個人 ADC 憑證並轉為 Base64。
+2. 於雲端環境設定 `COLAB_ADC_JSON_B64`、`GOOGLE_APPLICATION_CREDENTIALS=/home/antigravity/.config/gcloud/application_default_credentials.json`（及選填 `HF_TOKEN`）。
+3. 透過 Setup Script 安裝 `google-colab-cli`、還原憑證，並以 `colab --auth=adc whoami` / `usage` 驗證。
+
+完整設定步驟、Setup Script、無人值守防漏關技巧與常見除錯表，請參閱：[Antigravity Remote Cloud Environment 配置指引](docs/antigravity-remote-cloud-colab-guide.md)。
 
 ---
 
