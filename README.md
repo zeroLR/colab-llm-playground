@@ -97,6 +97,7 @@ colab usage
 | 類別 | 主題 / 範例 | 使用模型 | 規格與耗時 | 成品連結 |
 | :--- | :--- | :--- | :---: | :--- |
 | **LLM 推論** | 繁中白話解說 / Python `LRUCache` / 思考模式邏輯推理 | `Qwen/Qwen3-8B`（4-bit） | `~10 tok/s` · `5.67–6.97 GB VRAM` | [實驗報告](reports/2026-12-06_colab-cli-gpu-llm-setup-report.md) · [測試腳本](run_tests.py) |
+| **LoRA 微調** | 雜亂繁中訊息 → 嚴格 6 欄位工單 JSON（極簡 1 句 Prompt） | `Qwen3-8B` + Unsloth QLoRA (`r=16`) | 訓練 `4.8m` · 純 JSON `0%→100%` · Schema `93.3%` | [train_lora.py](train_lora.py) · [eval_lora.py](eval_lora.py) · [資料集](datasets/ticket_json/) |
 | **AI 生圖** | 雨夜台北夜市（35mm 電影感） | `SDXL 1.0` (`fp16`) | `1024×1024` · `30 steps` · `27.1s` | [taipei_night_market.png](assets/samples/taipei_night_market.png) |
 | **AI 生圖** | 凌晨三點胖橘貓工程師迷因圖 | `SDXL 1.0` (`fp16`) | `1024×1024` · `30 steps` · `25.6s` | [cat_meme_3am.png](assets/samples/cat_meme_3am.png) |
 | **像素角色** | 1986 紅白機 8-bit 復古像素騎士（原生版） | `SDXL 1.0` (`fp16`) | `1024×1024` · `30 steps` · `25.7s` | [retro_8bit_hero_raw.png](assets/samples/retro_8bit_hero_raw.png) |

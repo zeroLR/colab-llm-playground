@@ -1,6 +1,6 @@
 # Google Colab CLI + 遠端 GPU 開源模型與 Google Drive 持久化研究紀錄
 
-- **日期**：2026-12-06（同日增補：生圖／語音實測、成本估算、Monitor 新功能與後續進度追蹤）
+- **日期**：2026-12-06（2026-12-07 增補：Unsloth QLoRA 結構化 JSON 微調與前後對比實測、生圖／語音實測、成本估算與 Monitor 新功能）
 - **實驗環境**：macOS（本機控制端）+ Google Colab 遠端 GPU Runtime + Antigravity MCP App
 - **工具版本**：`google-colab-cli 0.8.1`、`uv 0.9.21`、Python `3.13.16`（遠端 VM）、PyTorch `2.14.1+cu130`
 
@@ -108,24 +108,61 @@
 
 ---
 
-## 6. 成本估算（T4 · `1.32 CU / 小時`）
+## 6. Unsloth QLoRA 結構化 JSON 微調實測（Tesla T4）
 
-以第 2–5 節的實測耗時換算純 GPU 運算成本（不含開機、安裝套件與閒置時間）：
+驗證用 **Unsloth QLoRA** 在 T4 上把「嚴格 6 欄位工單 JSON 格式」直接內化進 `Qwen3-8B` 權重中：推論時 System Prompt 僅給 1 句 `「將以下訊息抽取為標準工單 JSON。」`（完全不寫 Schema 說明），測試微調前後的格式服從度與抽取準確率。
+
+### 6.1 訓練設定與耗時
+- **基底模型**：`unsloth/Qwen3-8B-unsloth-bnb-4bit`
+- **資料集**：`datasets/ticket_json/`（`250` 筆訓練、`30` 筆完全手寫未見評測題，覆蓋 5 類工單、4 種優先度與 `null` 邊界案例）
+- **LoRA 超參數**：`r=16`、`lora_alpha=16`、`lr=2e-4`、`epochs=3`、`max_seq_len=1024`、有效 batch size `8`（共 `96` 步），並自動偵測 Qwen3 `<think>\n\n</think>\n\n` 邊界啟用 **response-only loss masking**。
+- **實測表現**：
+  - **純訓練耗時**：`287.6 s`（約 `4.8 分鐘`，含 HF 下載總計 `490.5 s`）
+  - **峰值 VRAM**：`12.05 / 14.6 GB`（Tesla T4）
+  - **Training Loss**：`3.0153`（step 5）→ `0.4105`（step 30）→ `0.0262`（step 50）→ **`0.0069`**（step 90）
+  - **產出大小**：`adapter_model.safetensors` 僅 `166.6 MB`，已存於 `Colab-AI/lora/qwen3-8b-ticket-json-lora/`
+  - **總花費**：整趟訓練＋多輪評測重試合計 `0.80 CU`（`195.69 → 194.89 CU`）
+
+### 6.2 微調前後對比（30 題未見評測集，Greedy Decoding，`batch=10`）
+
+| 評估指標 | Base（原版 Qwen3-8B） | LoRA（微調後） | 變化 |
+| :--- | :---: | :---: | :---: |
+| **純 JSON 率**（無 ` ```json `／前後廢話） | `0.0%` | **`100.0%`**（30/30） | `+100%` |
+| **JSON 直接可解析率**（`json.loads` 直過） | `0.0%` | **`100.0%`**（30/30） | `+100%` |
+| **6 欄位 Schema 完全吻合率** | `0.0%` | **`93.3%`**（28/30） | `+93.3%` |
+| `category` 分類準確率 | `0.0%` | **`90.0%`**（27/30） | `+90.0%` |
+| `priority` 優先度準確率 | `0.0%` | **`66.7%`**（20/30） | `+66.7%` |
+| `assignee` 負責人準確率 | `0.0%` | **`66.7%`**（20/30） | `+66.7%` |
+| `due_date` 有無判斷準確率 | `0.0%` | **`83.3%`**（25/30） | `+83.3%` |
+| 30 題總耗時 / 平均速度 | `302.2 s`（`13.5 tok/s`） | **`151.2 s`**（`14.5 tok/s`） | **快 2.0 倍** |
+
+- **誤差分析**：Base 模型每題皆包 ` ```json ` 並自創欄位（如 `assigned_to`、`status`、`created_at`），甚至因過長截斷成無效 JSON。LoRA 僅 2 題未過 Schema，6 個鍵名與語法皆正確，純粹是模型對未見場景自創了枚舉外分類（資料庫爆滿填 `"incident"`、新年橫幅填 `"design"`）。
+
+### 6.3 本次實驗發現的 2 個新踩坑與解法
+1. **同 Kernel 訓完直接載入評測觸發 CPU Offload 報錯**：`train_lora.py` 結束後 Unsloth 仍佔用部分快取顯存，直接以 `device_map="auto"` 載入 4-bit 模型會讓 `accelerate` 誤判顯存不足而報 `ValueError: Some modules are dispatched on the CPU or the disk`。解法：在 `eval_lora.py` 改用 `device_map={"": 0}` 固定載入 GPU 0，並在訓練與評測間執行 `colab restart-kernel`（或另起乾淨 session）。
+2. **`colab upload` 單次上傳大檔觸發 Proxy 斷線**：Jupyter `/api/contents` 以單一 Base64 JSON PUT 上傳，上傳 `166.6 MB` 的 `adapter_model.safetensors`（展開約 `225 MB`）會觸發 `SSLEOFError`。解法：無 Drive 掛載時改用 `split -b 40m` 分塊上傳並於遠端合併，或透過 `drivemount` 直讀 Drive 內的 LoRA 目錄。
+
+---
+
+## 7. 成本估算（T4 · `1.32 CU / 小時`）
+
+以第 2–6 節的實測耗時換算純 GPU 運算成本（不含開機、安裝套件與閒置時間）：
 
 | 任務 | 實測基準 | 單位成本 | 1 CU 約可完成 |
 | :--- | :--- | :---: | :---: |
 | LLM 生成（Qwen3-8B 4-bit） | `~10 tok/s` | `~0.037 CU / 1k tokens` | `~27k tokens` |
 | LLM 冷載入（網路重下 + 現場量化） | `269.4 s` | `~0.099 CU / 次` | `~10 次` |
 | LLM 熱載入（Drive Cache HIT） | `33.1 s` | `~0.012 CU / 次` | `~82 次` |
+| **Unsloth QLoRA 微調（250 筆 × 3 epochs）** | **`287.6 s`** | **`~0.11 CU / 次`** | **`~9 次訓練`** |
 | SDXL 生圖 `1024×1024` · `30 steps` | `~26 s / 張` | `~0.0095 CU / 張` | `~105 張` |
 | Qwen3-TTS 語音合成 | `~2.3 s / 每秒語音` | `~0.051 CU / 每分鐘語音` | `~20 分鐘語音` |
 | Whisper Turbo 語音辨識 | `4.7x 即時` | `~0.0047 CU / 每分鐘音檔` | `~3.5 小時音檔` |
 
-> **關鍵觀察**：實際推論成本極低，**真正的成本大宗是「開著沒用」的閒置時間**——閒置 1 小時（`1.32 CU`）就相當於生成約 3.6 萬 tokens 或 140 張 SDXL 圖。因此「用完立刻關機」與「閒置自動提醒／關機」的價值遠高於推論本身的優化。
+> **關鍵觀察**：實際推論與小規模 LoRA 微調成本都極低，**真正的成本大宗是「開著沒用」的閒置時間**——閒置 1 小時（`1.32 CU`）就相當於跑約 12 次 LoRA 微調、生成 3.6 萬 tokens 或 140 張 SDXL 圖。因此「用完立刻關機」與「閒置自動提醒／關機」的價值遠高於推論本身的優化。
 
 ---
 
-## 7. Google Drive 標準資料夾結構（現況）
+## 8. Google Drive 標準資料夾結構（現況）
 
 所有遠端 AI 資產統一集中於 `MyDrive/Colab-AI/`，方便跨機器共用與空間清理：
 
@@ -140,21 +177,24 @@ MyDrive/
     │   └── audio/
     │       ├── Qwen--Qwen3-TTS-12Hz-0.6B-CustomVoice/     # ✅ 已快取
     │       └── openai--whisper-large-v3-turbo/            # ✅ 已快取
-    ├── lora/                                              # ⏳ 空：待 LoRA 微調實驗
-    ├── datasets/                                          # ⏳ 空：待評測集 / 訓練資料
+    ├── lora/
+    │   └── qwen3-8b-ticket-json-lora/                     # ✅ 已完成（166.6 MB adapter + train_metrics.json）
+    ├── datasets/
+    │   └── ticket_json/{train.jsonl,eval.jsonl}           # ✅ 250 筆訓練 + 30 筆手寫評測
     ├── outputs/
     │   ├── images/                                        # 生圖產出備份
     │   ├── audio/                                         # TTS 產出備份
+    │   ├── lora_eval/{base.json,qwen3-8b-ticket-json-lora.json}
     │   ├── 2026-12-06_colab-cli-gpu-llm-setup-report.md
     │   └── 2026-12-06_antigravity-remote-cloud-colab-guide.md
-    └── cache/huggingface/{hub,xet}/                       # ⚠️ 早期將 HF_HOME 設於 Drive 的殘留（見踩坑 1），確認無用後可刪除
+    └── cache/huggingface/{hub,xet}/                       # ⚠️ 早期將 HF_HOME 設於 Drive 的殘留（見踩坑 1），暫保留
 ```
 
 ---
 
-## 8. 本機與 Antigravity 工具鏈整理
+## 9. 本機與 Antigravity 工具鏈整理
 
-### 8.1 Antigravity 原生外掛：`colab-monitor`（MCP App）
+### 9.1 Antigravity 原生外掛：`colab-monitor`（MCP App）
 - **位置**：`~/.gemini/config/plugins/colab-monitor/`
 - **入口**：Antigravity 右側面板 `+` 選單「Colab Monitor」或左側邊欄全頁檢視
 - **核心功能**：
@@ -164,11 +204,13 @@ MyDrive/
   - 支援手動更新與 15 / 30 / 60 秒自動定時輪詢
   - 同包內建官方 `colab-operator` skill，未來新對話可直接以自然語言操作 Colab
 
-### 8.2 本機實驗腳本：`colab-llm-playground`
+### 9.2 本機實驗腳本：`colab-llm-playground`
 - **位置**：`./colab-llm-playground/`
 - `load_model.py`：自動偵測 Drive 掛載與 `Colab-AI/models/llm/` 快取命中，支援 `MODEL_ID`、`LOAD_IN_4BIT`、`LOCAL_FILES_ONLY`、`HF_TOKEN`
 - `chat.py`：重用常駐 VRAM 模型快速提問，支援 `PROMPT`、`THINKING`、`MAX_NEW_TOKENS`、`TEMPERATURE`
 - `run_tests.py`：3 題標準基準測試腳本
+- `build_ticket_dataset.py` / `datasets/ticket_json/`：繁中工單結構化 JSON 資料集產生器（250 筆訓練 + 30 筆手寫評測）
+- `train_lora.py` / `eval_lora.py`：Unsloth QLoRA 微調（自動 response-only masking 與無 symlink 存 Drive）與 Base vs LoRA 批次評測腳本
 - `load_image_model.py` / `generate_image.py`：SDXL / FLUX 載入（Drive 快取）與生圖，產出自動備份至 `outputs/images/`
 - `tts_speak.py` / `stt_transcribe.py`：Qwen3-TTS 語音合成與 Whisper Turbo 逐字稿（Drive 快取），音檔自動備份至 `outputs/audio/`
 - `docs/antigravity-remote-cloud-colab-guide.md`：無頭雲端容器以 ADC（`--auth=adc`）驅動 Colab 的設定指引
@@ -176,7 +218,7 @@ MyDrive/
 
 ---
 
-## 9. 標準日常操作流程（SOP）
+## 10. 標準日常操作流程（SOP）
 
 ```bash
 # 1. 開機（或在 Antigravity 的 Colab Monitor 面板一鍵啟動）
@@ -202,19 +244,19 @@ colab stop -s llm-t4
 
 ---
 
-## 10. 後續延伸方向與進度追蹤
+## 11. 後續延伸方向與進度追蹤
 
 | # | 方向 | 狀態 | 說明 |
 | :---: | :--- | :---: | :--- |
-| 1 | 高階 GPU 與高吞吐引擎（`L4` / `A100` + `vLLM` OpenAI-compatible API、原精度 14B–32B） | ⏳ 未開始 | 需等 `L4` / `A100` 配額順暢 |
+| 1 | 高階 GPU 與高吞吐引擎（`L4` / `A100` + `vLLM` OpenAI-compatible API、14B–32B） | ⏳ 未開始 | 適合批次處理或上線壓測時再啟用（注意 L4 24GB / A100 40GB 原精度上限） |
 | 2 | 多模態與生圖管線（Drive 快取 + 輸出至 `outputs/`） | ✅ 大致完成 | SDXL、Qwen3-TTS、Whisper 已完成（見第 5 節）；**FLUX.1-schnell 尚未實測** |
-| 3 | Unsloth LoRA 微調（`datasets/` → `lora/`） | ⏳ 未開始 | `datasets/`、`lora/` 目前為空 |
-| 4 | 儀表板擴充：「開啟 Colab 網頁」與「複製 SSH 指令」按鈕 | ✅ 已完成 | 見 8.1 |
+| 3 | Unsloth LoRA 微調（`datasets/` → `lora/`） | ✅ 已完成 | 固定 6 欄位 JSON 抽取：純 JSON 率 `0% → 100%`、Schema 吻合率 `0% → 93.3%`（見第 6 節） |
+| 4 | 儀表板擴充：「開啟 Colab 網頁」與「複製 SSH 指令」按鈕 | ✅ 已完成 | 見 9.1 |
 
-### 10.1 新增待辦（依本次回顧整理）
+### 11.1 新增待辦（依本次回顧整理）
 
-1. **小型評測集**：Qwen3-8B 在 3 題基準中即出現事實偏差（16-bit 誤述為 8-bit），建議建立 20–50 題繁中知識 / 程式 / 推理評測集放入 `datasets/`，作為換模型與 LoRA 前後比較的固定基準（需 GPU）。
-2. **閒置自動提醒 / 關機**：依第 6 節，閒置成本遠高於推論成本；可在 Colab Monitor 加入「GPU 閒置 N 分鐘或餘額低於門檻時提醒並自動 `stop`」。
+1. **閒置自動提醒 / 關機**：依第 7 節，閒置成本遠高於推論與訓練成本；可在 Colab Monitor 加入「GPU 閒置 N 分鐘或餘額低於門檻時提醒並自動 `stop`」。
+2. **LoRA 進階優化 / 業務主題遷移**：針對本次唯二跨邊界分類誤差補強訓練集，或將同一套腳本套用到個人／公司實際資料（如專屬客服、筆記問答或特定輸出格式）。
 3. **語音對話 Demo**：Whisper（聽）→ Qwen3-8B（想）→ Qwen3-TTS（說）三者皆已快取，可串成端到端語音助理（需 GPU；注意 5.3 版本衝突）。
 4. **跨 GPU 成本效益比較**：於 `L4` / `A100` 重跑第 3、5 節基準，比較「每 1k tokens / 每張圖」的 CU 成本，找出最划算機型（需 GPU）。
-5. **Drive 空間清理**：確認 `Colab-AI/cache/huggingface/` 為早期殘留後刪除。
+5. **Drive 空間清理**：確認 `Colab-AI/cache/huggingface/` 無用後再刪除。
