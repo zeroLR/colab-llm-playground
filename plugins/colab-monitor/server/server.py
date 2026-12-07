@@ -42,6 +42,41 @@ def _fresh_state():
     return State()
 
 
+def _build_colab_url(colab_domain: str, endpoint: str) -> str:
+    """Build the browser URL that attaches the Colab web UI to an existing VM.
+
+    Mirrors ``colab url`` (colab_cli/commands/utility.py): only the server
+    endpoint is required, so it also works for orphaned assignments.
+    """
+    from urllib.parse import quote
+
+    host = (colab_domain or "https://colab.research.google.com").rstrip("/")
+    backend_path = f"/tun/m/{endpoint}"
+    return (
+        f"{host}/notebooks/empty.ipynb"
+        f"?dbu={quote(backend_path, safe='')}"
+        f"#datalabBackendUrl={host}{backend_path}"
+    )
+
+
+def _build_ssh_command(st: Any, name: str) -> str:
+    """Build the ``colab ssh`` command for a locally tracked session.
+
+    Keeps a non-default global ``--auth`` flag (e.g. ``adc`` on headless
+    hosts), matching how colab_cli re-invokes itself as a ProxyCommand.
+    """
+    import shlex
+
+    from colab_cli.auth import AuthProvider
+
+    parts = ["colab"]
+    provider = getattr(st, "auth_provider", AuthProvider.OAUTH2)
+    if provider is not AuthProvider.OAUTH2:
+        parts.append(f"--auth={provider.value}")
+    parts += ["ssh", "-s", shlex.quote(name)]
+    return " ".join(parts)
+
+
 def _fetch_snapshot_sync(
     action_message: str | None = None,
     action_type: str = "info",
@@ -128,6 +163,8 @@ def _fetch_snapshot_sync(
                     "status": status_str,
                     "is_orphan": is_orphan,
                     "last_execution": last_exec_str,
+                    "colab_url": _build_colab_url(client.colab_domain, a.endpoint),
+                    "ssh_command": _build_ssh_command(st, name) if name else None,
                 }
             )
 

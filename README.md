@@ -193,7 +193,7 @@ colab download -s img-t4 /content/outputs/qwen3_tts_demo.wav ./outputs/qwen3_tts
 
 ## 內附 Antigravity 外掛：`plugins/colab-monitor`
 
-`plugins/colab-monitor/` 包含內嵌於 Antigravity 的 **Colab GPU Monitor MCP App** 原始碼（即時查看運算單位餘額、每小時扣點速率、活躍機器列表與一鍵關機／開機）。
+`plugins/colab-monitor/` 包含內嵌於 Antigravity 的 **Colab GPU Monitor MCP App** 原始碼（即時查看運算單位餘額、每小時扣點速率、活躍機器列表與一鍵關機／開機；每台機器另有「開啟 Colab」網頁連線與「複製 SSH」指令按鈕）。
 
 在新電腦上重建並安裝外掛：
 ```bash

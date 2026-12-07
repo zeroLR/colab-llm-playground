@@ -14,6 +14,8 @@ interface SessionItem {
   status: string;
   is_orphan: boolean;
   last_execution: string | null;
+  colab_url?: string | null;
+  ssh_command?: string | null;
 }
 
 interface Snapshot {
@@ -123,6 +125,53 @@ async function callTool(
   } finally {
     busyLabel = null;
     render();
+  }
+}
+
+async function copyText(text: string, label: string): Promise<void> {
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    // Sandboxed MCP App iframes may deny the async Clipboard API.
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+  }
+  banner = ok
+    ? { text: `已複製${label}：${text}`, type: "success" }
+    : { text: `無法存取剪貼簿，請手動複製${label}：${text}`, type: "warning" };
+  render();
+}
+
+async function openExternal(url: string): Promise<void> {
+  try {
+    const res = await app.openLink({ url });
+    if (!res || !res.isError) return;
+  } catch {
+    // Fall through to window.open / copy fallback.
+  }
+  const win = window.open(url, "_blank");
+  if (win) {
+    win.opener = null;
+  } else {
+    await copyText(url, " Colab 連結");
   }
 }
 
@@ -257,6 +306,16 @@ function render(): void {
                   <button class="btn" data-action="cancel-stop" ${isBusy ? "disabled" : ""}>取消</button>
                 `
                 : `
+                  ${
+                    s.colab_url
+                      ? `<button class="btn" data-action="open-url" data-url="${esc(s.colab_url)}" title="在瀏覽器以 Colab 網頁連到這台機器（等同 colab url）">開啟 Colab</button>`
+                      : ""
+                  }
+                  ${
+                    s.ssh_command
+                      ? `<button class="btn" data-action="copy-ssh" data-cmd="${esc(s.ssh_command)}" title="${esc(s.ssh_command)}">複製 SSH</button>`
+                      : ""
+                  }
                   ${
                     !s.is_orphan
                       ? `<button class="btn" data-action="restart-kernel" data-name="${esc(s.name)}" ${isBusy ? "disabled" : ""} title="清空 VRAM 但保留機器">重啟 Kernel</button>`
@@ -423,6 +482,16 @@ function bindEvents(): void {
         const name = el.dataset.name || "";
         if (name) {
           void callTool("restart_session_kernel", { name }, "重啟 Kernel 中...");
+        }
+      } else if (action === "open-url") {
+        const url = el.dataset.url || "";
+        if (url) {
+          void openExternal(url);
+        }
+      } else if (action === "copy-ssh") {
+        const cmd = el.dataset.cmd || "";
+        if (cmd) {
+          void copyText(cmd, " SSH 指令");
         }
       } else if (action === "start-session") {
         void callTool(
